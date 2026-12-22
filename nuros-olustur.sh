@@ -3,7 +3,7 @@
 set -e
 [ "$EUID" -eq 0 ] || { echo "sudo ile çalıştırın"; exit 1; }
 apt-get update
-apt-get install -y live-build
+apt-get install -y live-build python3-pil fonts-dejavu-core
 mkdir -p nuros && cd nuros
 
 lb config --distribution trixie --architectures amd64 \
@@ -29,12 +29,16 @@ firmware-iwlwifi
 firmware-realtek
 curl
 ca-certificates
+sudo
 P
 
-# Sistem adı
+# Android (Waydroid) ve sistem adı
 cat > config/hooks/normal/9000-nuros.hook.chroot <<'H'
 #!/bin/sh
 set -e
+curl -s https://repo.waydro.id | bash -s trixie
+apt-get update
+apt-get install -y waydroid
 sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="NurOS"/' /usr/lib/os-release
 H
 chmod +x config/hooks/normal/9000-nuros.hook.chroot
@@ -129,6 +133,46 @@ Categories=Network;WebBrowser;
 MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;
 D
 
+# Logo ve duvar kağıdı
+mkdir -p $I/usr/share/nuros $I/etc/sddm.conf.d
+python3 - "$I/usr/share/nuros" <<'PY'
+import sys
+from PIL import Image, ImageDraw, ImageFont
+out = sys.argv[1]
+F = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+W, H = 1920, 1080
+img = Image.new("RGB", (W, H))
+d = ImageDraw.Draw(img)
+for y in range(H):
+    t = y / H
+    d.line([(0, y), (W, y)], fill=(int(12 + 20 * t), int(20 + 40 * t), int(60 + 90 * t)))
+def logo(dr, cx, cy, r):
+    dr.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 190, 40))
+    f = ImageFont.truetype(F, int(r * 1.3))
+    dr.text((cx, cy), "N", font=f, fill=(15, 25, 70), anchor="mm")
+logo(d, W // 2, H // 2 - 40, 130)
+d.text((W // 2, H // 2 + 150), "NurOS", font=ImageFont.truetype(F, 90), fill="white", anchor="mm")
+img.save(out + "/duvar.png")
+ic = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+logo(ImageDraw.Draw(ic), 128, 128, 120)
+ic.save(out + "/logo.png")
+PY
+
+cat > $I/etc/sddm.conf.d/nuros.conf <<'D'
+[General]
+DisplayServer=wayland
+D
+
+cat > $I/usr/share/applications/nur-android-kur.desktop <<'D'
+[Desktop Entry]
+Type=Application
+Name=Android'i Kur (ilk kez)
+Exec=sh -c "sudo waydroid init; sudo systemctl enable --now waydroid-container; echo; echo Bitti. Simdi Waydroid'i acabilirsin.; read x"
+Terminal=true
+Icon=/usr/share/nuros/logo.png
+Categories=System;
+D
+
 # Paneli ilk açılışta yukarı taşı
 cat > $I/usr/local/bin/nur-panel <<'S'
 #!/bin/sh
@@ -137,7 +181,9 @@ F="$HOME/.config/nur-panel-tamam"
 sleep 8
 gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell \
   --method org.kde.PlasmaShell.evaluateScript \
-  'panels().forEach(function(p){p.location="top"; p.height=40});' && touch "$F"
+  'panels().forEach(function(p){p.location="top"; p.height=40});'
+plasma-apply-wallpaperimage /usr/share/nuros/duvar.png
+touch "$F"
 S
 chmod +x $I/usr/local/bin/nur-panel
 
