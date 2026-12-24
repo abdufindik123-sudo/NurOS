@@ -1,0 +1,20 @@
+name: NurOS Fedora ISO
+on: workflow_dispatch
+jobs:
+  derle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Disk yeri aç
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune -af || true
+          df -h /
+      - name: ISO oluştur
+        run: docker run --privileged -v /dev:/dev -v "$PWD":/is -w /is fedora:latest bash nuros-fedora.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NurOS-Fedora-iso
+          path: nuros-fedora/NurOS.iso
+          if-no-files-found: error
+          compression-level: 0
