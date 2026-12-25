@@ -30,6 +30,7 @@ jobs:
           s = s.replace("""ek = ('<packages type="image" profiles="KDE-Desktop-Live">'""",
                         """ek = ('<packages type="image" profiles="' + __import__("os").environ["PROFIL"] + '">'""")
           s = s.replace("--image-profile=KDE-Desktop-Live", '--image-profile="$PROFIL"')
+          s = s.replace("dnf -y install", "dnf -y -q install")
           open(p, "w", encoding="utf-8").write(s)
           print("yama uygulandi")
           YAMA
@@ -37,10 +38,24 @@ jobs:
       - name: Disk yeri aç
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          sudo docker image prune -af || true
           df -h /
       - name: ISO oluştur
-        run: docker run --privileged -v /dev:/dev -v "$PWD":/is -w /is fedora:latest bash nuros-fedora.sh
+        shell: bash
+        run: docker run --privileged -v /dev:/dev -v "$PWD":/is -w /is fedora:latest bash nuros-fedora.sh 2>&1 | tee build.log
+      - name: HATA OZETI
+        if: always()
+        shell: bash
+        run: |
+          echo "=============== ONEMLI SATIRLAR ==============="
+          grep -nE "HATA|Error|ERROR|error:|Kullanılan profil|Dallar|Dosyalar|KIWI|Traceback|failed|Failed" build.log | tail -40 || true
+          echo "=============== SON 40 SATIR ==============="
+          tail -n 40 build.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: NurOS-Fedora-iso
